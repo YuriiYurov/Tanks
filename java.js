@@ -17,6 +17,9 @@ button1.src = "Krita1/button1.png";
 const hangarPlatform = new Image();
 hangarPlatform.src = "Krita1/platform.png";
 
+const hangarFloor = new Image();
+hangarFloor.src = "Krita1/hangar_floor_texture.png";
+
 const menuButton =
     document.getElementById("menuButton");
 
@@ -2020,7 +2023,7 @@ const battleTanks = [
 
         scale: 0.28,
 
-        turretOffsetX: -5,
+        turretOffsetX: -9,
         turretOffsetY: 0,
 
         gunOffsetX: -65,
@@ -2632,15 +2635,15 @@ battleCanvas.addEventListener(
             battleDragStartY =
                 event.clientY;
 
+            const viewport = getBattleViewport();
 
             const viewWidth =
-                battleCanvas.width /
+                viewport.width /
                 camera.zoom;
 
             const viewHeight =
-                battleCanvas.height /
+                viewport.height /
                 camera.zoom;
-
 
             const halfWidth =
                 viewWidth / 2;
@@ -6290,10 +6293,10 @@ function updateAllyAI(
 
 
             const collision =
-                houseCollision(
+                tankObstacleCollision(
                     nextX,
                     nextY,
-                    40
+                    ally
                 );
 
 
@@ -6467,10 +6470,10 @@ function updateAllyAI(
 
 
     const houseHit =
-        houseCollision(
+        tankObstacleCollision(
             nextX,
             nextY,
-            40
+            ally
         );
 
 
@@ -8477,10 +8480,10 @@ function updateEnemyAI(
 
 
     const houseHit =
-        houseCollision(
+        tankObstacleCollision(
             nextX,
             nextY,
-            enemyRadius
+            enemy
         );
 
 
@@ -10660,6 +10663,449 @@ function houseCollision(
 
 }
 
+function getTankObstacleOverlap(
+    tankX,
+    tankY,
+    tankAngle,
+    hitbox,
+    obstacleX,
+    obstacleY,
+    obstacleWidth,
+    obstacleHeight
+) {
+    const angle = tankAngle + Math.PI / 2;
+
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+
+    const halfTankWidth = hitbox.width / 2;
+    const halfTankLength = hitbox.length / 2;
+
+    const halfObstacleWidth = obstacleWidth / 2;
+    const halfObstacleHeight = obstacleHeight / 2;
+
+    const dx = tankX - obstacleX;
+    const dy = tankY - obstacleY;
+
+    const axes = [
+        [cos, sin],
+        [-sin, cos],
+        [1, 0],
+        [0, 1]
+    ];
+
+    let minOverlap = Infinity;
+    let normalX = 0;
+    let normalY = 0;
+
+    for (const axis of axes) {
+        let axisX = axis[0];
+        let axisY = axis[1];
+
+        const signedDistance =
+            dx * axisX + dy * axisY;
+
+        const distance = Math.abs(signedDistance);
+
+        const tankRadius =
+            halfTankWidth *
+            Math.abs(cos * axisX + sin * axisY) +
+            halfTankLength *
+            Math.abs(-sin * axisX + cos * axisY);
+
+        const obstacleRadius =
+            halfObstacleWidth * Math.abs(axisX) +
+            halfObstacleHeight * Math.abs(axisY);
+
+        const overlap =
+            tankRadius + obstacleRadius - distance;
+
+        if (overlap <= 0) {
+            return null;
+        }
+
+        if (overlap < minOverlap) {
+            minOverlap = overlap;
+
+            if (signedDistance < 0) {
+                axisX = -axisX;
+                axisY = -axisY;
+            }
+
+            normalX = axisX;
+            normalY = axisY;
+        }
+    }
+
+    return {
+        depth: minOverlap,
+        normalX,
+        normalY
+    };
+}
+
+const houseCollisionMasks = new WeakMap();
+
+function getHouseCollisionMask(image) {
+
+    if (!image || !image.complete || !image.naturalWidth) {
+        return null;
+    }
+
+    if (houseCollisionMasks.has(image)) {
+        return houseCollisionMasks.get(image);
+    }
+
+    // Уменьшаем маску для экономии памяти
+    const maskWidth = 512;
+
+    const maskHeight = Math.round(
+        maskWidth * image.naturalHeight / image.naturalWidth
+    );
+
+    const canvas = document.createElement("canvas");
+
+    canvas.width = maskWidth;
+    canvas.height = maskHeight;
+
+    const ctx = canvas.getContext("2d", {
+        willReadFrequently: true
+    });
+
+    ctx.drawImage(
+        image,
+        0,
+        0,
+        maskWidth,
+        maskHeight
+    );
+
+    const imageData = ctx.getImageData(
+        0,
+        0,
+        maskWidth,
+        maskHeight
+    );
+
+    const mask = {
+        width: maskWidth,
+        height: maskHeight,
+        data: imageData.data
+    };
+
+    houseCollisionMasks.set(image, mask);
+
+    return mask;
+}
+
+
+// Проверяем, сколько точек танка попадает
+// на непрозрачные пиксели дома
+
+function countTankHousePixelOverlap(
+    tankX,
+    tankY,
+    tankAngle,
+    hitbox,
+    house
+) {
+
+    const mask = getHouseCollisionMask(house.image);
+
+    if (!mask) return 0;
+
+    const houseWidth = 260 * house.scale;
+
+    const houseHeight =
+        houseWidth *
+        house.image.naturalHeight /
+        house.image.naturalWidth;
+
+    const houseTop =
+        house.y -
+        houseHeight / 2 +
+        (house.imageOffsetY || 0);
+
+    const angle = tankAngle + Math.PI / 2;
+
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+
+    const halfWidth = hitbox.width / 2;
+    const halfLength = hitbox.length / 2;
+
+    const step = 3;
+
+    let overlapCount = 0;
+
+    for (
+        let localX = -halfWidth;
+        localX <= halfWidth;
+        localX += step
+    ) {
+
+        for (
+            let localY = -halfLength;
+            localY <= halfLength;
+            localY += step
+        ) {
+
+            const worldX =
+                tankX +
+                localX * cos -
+                localY * sin;
+
+            const worldY =
+                tankY +
+                localX * sin +
+                localY * cos;
+
+            const pixelX = Math.floor(
+                (worldX - (house.x - houseWidth / 2)) /
+                houseWidth *
+                mask.width
+            );
+
+            const pixelY = Math.floor(
+                (worldY - houseTop) /
+                houseHeight *
+                mask.height
+            );
+
+            if (
+                pixelX < 0 ||
+                pixelY < 0 ||
+                pixelX >= mask.width ||
+                pixelY >= mask.height
+            ) {
+                continue;
+            }
+
+            const alphaIndex =
+                (pixelY * mask.width + pixelX) * 4 + 3;
+
+            const alpha = mask.data[alphaIndex];
+
+            // Игнорируем почти прозрачные пиксели
+            if (alpha > 100) {
+                overlapCount++;
+            }
+
+        }
+    }
+
+    return overlapCount;
+}
+
+function tankObstacleCollision(
+    nextX,
+    nextY,
+    tank,
+    testAngle = tank.hull.angle
+) {
+
+    const hitbox = tank.battleData.hitbox;
+
+    if (!hitbox) {
+        return true;
+    }
+
+    const moveX = nextX - tank.x;
+    const moveY = nextY - tank.y;
+
+    const isRotationOnly =
+        Math.abs(moveX) < 0.0001 &&
+        Math.abs(moveY) < 0.0001;
+
+
+    // ========================================
+    // КОЛЛИЗИЯ С ДОМАМИ ПО PNG
+    // ========================================
+
+    for (const house of mapHouses) {
+
+        if (!house.image) continue;
+
+        const width = 260 * house.scale;
+
+        const height =
+            width *
+            (house.image.naturalHeight / house.image.naturalWidth);
+
+        const houseY =
+            house.y + (house.imageOffsetY || 0);
+
+
+        // Сначала проверяем прямоугольную область
+        // чтобы не вычислять маску без необходимости
+
+        const currentBounds = getTankObstacleOverlap(
+            tank.x,
+            tank.y,
+            tank.hull.angle,
+            hitbox,
+            house.x,
+            houseY,
+            width,
+            height
+        );
+
+        const nextBounds = getTankObstacleOverlap(
+            nextX,
+            nextY,
+            testAngle,
+            hitbox,
+            house.x,
+            houseY,
+            width,
+            height
+        );
+
+        if (!nextBounds) continue;
+
+
+        // Проверяем реальные пиксели PNG
+
+        const currentPixels =
+            countTankHousePixelOverlap(
+                tank.x,
+                tank.y,
+                tank.hull.angle,
+                hitbox,
+                house
+            );
+
+        const nextPixels =
+            countTankHousePixelOverlap(
+                nextX,
+                nextY,
+                testAngle,
+                hitbox,
+                house
+            );
+
+
+        // По прозрачным областям можно проехать
+
+        if (nextPixels === 0) {
+            continue;
+        }
+
+
+        // Новое столкновение с домом
+
+        if (currentPixels === 0) {
+            return true;
+        }
+
+
+        // Проверка поворота
+
+        if (isRotationOnly) {
+
+            if (nextPixels > currentPixels) {
+                return true;
+            }
+
+            continue;
+        }
+
+
+        // Разрешаем движение вдоль дома
+        // и от него
+
+        if (currentBounds) {
+
+            const movementIntoHouse =
+                moveX * currentBounds.normalX +
+                moveY * currentBounds.normalY;
+
+            if (movementIntoHouse < -0.001) {
+                return true;
+            }
+
+        }
+
+    }
+
+
+    // ========================================
+    // КОЛЛИЗИЯ С ПРОТИВОТАНКОВЫМИ ЕЖАМИ
+    // ========================================
+
+    const obstacles = [];
+
+    for (const hedgehog of mapHedgehogs) {
+
+        if (!hedgehog.image) continue;
+
+        const width = 80 * hedgehog.scale;
+
+        const height =
+            width *
+            (hedgehog.image.height / hedgehog.image.width);
+
+        obstacles.push({
+            x: hedgehog.x,
+            y: hedgehog.y,
+            width,
+            height
+        });
+
+    }
+
+
+    for (const obstacle of obstacles) {
+
+        const currentInfo = getTankObstacleOverlap(
+            tank.x,
+            tank.y,
+            tank.hull.angle,
+            hitbox,
+            obstacle.x,
+            obstacle.y,
+            obstacle.width,
+            obstacle.height
+        );
+
+        const nextInfo = getTankObstacleOverlap(
+            nextX,
+            nextY,
+            testAngle,
+            hitbox,
+            obstacle.x,
+            obstacle.y,
+            obstacle.width,
+            obstacle.height
+        );
+
+        if (!nextInfo) continue;
+
+        if (!currentInfo) {
+            return true;
+        }
+
+        if (isRotationOnly) {
+
+            if (nextInfo.depth >= currentInfo.depth - 0.01) {
+                return true;
+            }
+
+            continue;
+        }
+
+        const movementIntoObstacle =
+            moveX * currentInfo.normalX +
+            moveY * currentInfo.normalY;
+
+        if (movementIntoObstacle < -0.001) {
+            return true;
+        }
+
+    }
+
+    return false;
+}
 // ========================================
 // BATTLE LOOP
 // ========================================
@@ -12677,81 +13123,69 @@ battleCanvas.addEventListener(
         if (!villageBuildMode)
             return;
 
-
         // Не даём странице прокручиваться
         event.preventDefault();
-
 
         // ========================================
         // НАПРАВЛЕНИЕ КОЛЁСИКА
         // ========================================
 
         if (event.deltaY < 0) {
-
             // Приближение
             camera.zoom += 0.1;
-
         } else {
-
             // Отдаление
             camera.zoom -= 0.1;
-
         }
 
+        // ========================================
+        // РАЗМЕР ИГРОВОЙ ОБЛАСТИ
+        // ========================================
+
+        const viewport = getBattleViewport();
+
+        const minZoom = Math.max(
+            viewport.width / MAP_WIDTH,
+            viewport.height / MAP_HEIGHT
+        );
 
         // ========================================
         // ОГРАНИЧЕНИЯ МАСШТАБА
         // ========================================
 
-        camera.zoom =
-            Math.max(
-                0.35,
-                Math.min(
-                    1.5,
-                    camera.zoom
-                )
-            );
-
+        camera.zoom = Math.max(
+            minZoom,
+            Math.min(1.5, camera.zoom)
+        );
 
         // ========================================
         // НЕ ВЫХОДИМ ЗА ГРАНИЦЫ КАРТЫ
         // ========================================
 
-        const viewport =
-            getBattleViewport();
-
         const viewWidth =
-            battleCanvas.width / camera.zoom;
+            viewport.width / camera.zoom;
 
         const viewHeight =
-            battleCanvas.height / camera.zoom;
+            viewport.height / camera.zoom;
 
+        const halfWidth = viewWidth / 2;
+        const halfHeight = viewHeight / 2;
 
-        const halfWidth =
-            viewWidth / 2;
+        camera.x = Math.max(
+            halfWidth,
+            Math.min(
+                MAP_WIDTH - halfWidth,
+                camera.x
+            )
+        );
 
-        const halfHeight =
-            viewHeight / 2;
-
-
-        camera.x =
-            Math.max(
-                halfWidth,
-                Math.min(
-                    MAP_WIDTH - halfWidth,
-                    camera.x
-                )
-            );
-
-
-        camera.y =
-            Math.max(
-                halfHeight,
-                Math.min(
-                    MAP_HEIGHT - halfHeight,
-                    camera.y
-                )
-            );
+        camera.y = Math.max(
+            halfHeight,
+            Math.min(
+                MAP_HEIGHT - halfHeight,
+                camera.y
+            )
+        );
 
     },
     {
@@ -12878,12 +13312,13 @@ researchButton.addEventListener(
         // ОТКРЫВАЕМ ИССЛЕДОВАНИЕ
         // ========================================
 
+        currentScreen = "research";
+
         hangarMenu.style.display =
             "none";
 
         researchScreen.style.display =
             "block";
-
 
         if (tankRibbon) {
 
@@ -13020,6 +13455,8 @@ battleButton.addEventListener(
 
         playerTank.isPlayerControlled = true;
 
+        updateAllyTankPanel();
+
         // ========================================
         // ВРАГОВ ПОКА НЕТ
         // ========================================
@@ -13122,76 +13559,171 @@ const SHELL_LIFETIME = 3000;
 
 let lastShotTime = 0;
 
+function getTankOverlapInfo(
+    x1, y1, angle1, hitbox1,
+    x2, y2, angle2, hitbox2
+) {
+    const angleA = angle1 + Math.PI / 2;
+    const angleB = angle2 + Math.PI / 2;
+
+    const cosA = Math.cos(angleA);
+    const sinA = Math.sin(angleA);
+
+    const cosB = Math.cos(angleB);
+    const sinB = Math.sin(angleB);
+
+    const halfWidthA = hitbox1.width / 2;
+    const halfLengthA = hitbox1.length / 2;
+
+    const halfWidthB = hitbox2.width / 2;
+    const halfLengthB = hitbox2.length / 2;
+
+    const dx = x1 - x2;
+    const dy = y1 - y2;
+
+    const axes = [
+        [cosA, sinA],
+        [-sinA, cosA],
+        [cosB, sinB],
+        [-sinB, cosB]
+    ];
+
+    let minOverlap = Infinity;
+    let normalX = 0;
+    let normalY = 0;
+
+    for (const axis of axes) {
+        let axisX = axis[0];
+        let axisY = axis[1];
+
+        const signedDistance = dx * axisX + dy * axisY;
+        const distance = Math.abs(signedDistance);
+
+        const radiusA =
+            halfWidthA * Math.abs(cosA * axisX + sinA * axisY) +
+            halfLengthA * Math.abs(-sinA * axisX + cosA * axisY);
+
+        const radiusB =
+            halfWidthB * Math.abs(cosB * axisX + sinB * axisY) +
+            halfLengthB * Math.abs(-sinB * axisX + cosB * axisY);
+
+        const overlap = radiusA + radiusB - distance;
+
+        if (overlap <= 0) {
+            return null;
+        }
+
+        if (overlap < minOverlap) {
+            minOverlap = overlap;
+
+            // Направляем нормаль от второго танка к первому
+            if (signedDistance < 0) {
+                axisX = -axisX;
+                axisY = -axisY;
+            }
+
+            normalX = axisX;
+            normalY = axisY;
+        }
+    }
+
+    return {
+        depth: minOverlap,
+        normalX,
+        normalY
+    };
+}
+
+
 function tankCollision(
     nextX,
     nextY,
-    currentTank
+    currentTank,
+    testAngle = currentTank.hull.angle
 ) {
-
     const allTanks = [
-
         playerTank,
-
         ...enemyTanks,
-
         ...allyTanks
     ];
 
+    const currentHitbox = currentTank.battleData.hitbox;
 
-    for (const tank of allTanks) {
-
-        if (!tank)
-            continue;
-
-        if (tank === currentTank)
-            continue;
-
-
-        // ====================================
-        // РАЗМЕР БАРЬЕРА
-        // ====================================
-
-        const currentRadius = 45;
-        const otherRadius = 45;
-
-
-        // ====================================
-        // РАССТОЯНИЕ
-        // ====================================
-
-        const dx =
-            nextX - tank.x;
-
-        const dy =
-            nextY - tank.y;
-
-
-        const distance =
-            Math.hypot(
-                dx,
-                dy
-            );
-
-
-        // ====================================
-        // СТОЛКНОВЕНИЕ
-        // ====================================
-
-        if (
-            distance <
-            currentRadius +
-            otherRadius
-        ) {
-
-            return tank;
-
-        }
-
+    if (!currentHitbox) {
+        return null;
     }
 
+    const moveX = nextX - currentTank.x;
+    const moveY = nextY - currentTank.y;
+
+    const isRotationOnly =
+        Math.abs(moveX) < 0.0001 &&
+        Math.abs(moveY) < 0.0001;
+
+    for (const tank of allTanks) {
+        if (!tank) continue;
+        if (tank === currentTank) continue;
+
+        const otherHitbox = tank.battleData.hitbox;
+
+        if (!otherHitbox) continue;
+
+        const currentInfo = getTankOverlapInfo(
+            currentTank.x,
+            currentTank.y,
+            currentTank.hull.angle,
+            currentHitbox,
+
+            tank.x,
+            tank.y,
+            tank.hull.angle,
+            otherHitbox
+        );
+
+        const nextInfo = getTankOverlapInfo(
+            nextX,
+            nextY,
+            testAngle,
+            currentHitbox,
+
+            tank.x,
+            tank.y,
+            tank.hull.angle,
+            otherHitbox
+        );
+
+        // Новое положение не пересекается с другим танком
+        if (!nextInfo) {
+            continue;
+        }
+
+        // Если столкновения раньше не было — запрещаем въезд
+        if (!currentInfo) {
+            return tank;
+        }
+
+        // При повороте проверяем, не увеличивается ли пересечение
+        if (isRotationOnly) {
+            if (nextInfo.depth >= currentInfo.depth - 0.01) {
+                return tank;
+            }
+
+            continue;
+        }
+
+        // Проверяем направление движения относительно контакта
+        const movementIntoTank =
+            moveX * currentInfo.normalX +
+            moveY * currentInfo.normalY;
+
+        // Запрещаем движение внутрь другого танка.
+        // Движение вдоль него и от него разрешаем.
+        if (movementIntoTank < -0.001) {
+            return tank;
+        }
+    }
 
     return null;
-
 }
 
 function applyTankMovement(
@@ -13588,26 +14120,52 @@ function updatePlayerTank(deltaTime) {
 
 
     // ========================================
-    // ПОВОРОТ ВЛЕВО
+    // ПОВОРОТ КОРПУСА С ПРОВЕРКОЙ КОЛЛИЗИИ
     // ========================================
+
+    let turnAmount = 0;
 
     if (keys["KeyA"]) {
 
-        playerTank.hull.angle -=
+        turnAmount -=
             currentTurnSpeed * dt;
 
     }
 
-
-    // ========================================
-    // ПОВОРОТ ВПРАВО
-    // ========================================
-
     if (keys["KeyD"]) {
 
-        playerTank.hull.angle +=
+        turnAmount +=
             currentTurnSpeed * dt;
 
+    }
+
+    if (turnAmount !== 0) {
+
+        const nextAngle =
+            playerTank.hull.angle + turnAmount;
+
+        const rotationCollision =
+            tankCollision(
+                playerTank.x,
+                playerTank.y,
+                playerTank,
+                nextAngle
+            );
+
+        const rotationObstacleCollision =
+            tankObstacleCollision(
+                playerTank.x,
+                playerTank.y,
+                playerTank,
+                nextAngle
+            );
+
+        if (
+            !rotationCollision &&
+            !rotationObstacleCollision
+        ) {
+            playerTank.hull.angle = nextAngle;
+        }
     }
 
 
@@ -13645,15 +14203,15 @@ function updatePlayerTank(deltaTime) {
         // КОЛЛИЗИЯ С ДОМОМ
         // ========================================
 
-        const tankRadius = 40;
-
-
-        if (
-            !houseCollision(
+        const obstacleCollision =
+            tankObstacleCollision(
                 nextX,
                 nextY,
-                tankRadius
-            ) &&
+                playerTank
+            );
+
+        if (
+            !obstacleCollision &&
             !collision
         ) {
 
@@ -15704,38 +16262,23 @@ function drawHangar() {
 
 
     // ========================================
-    // DARK HANGAR
+    // HANGAR METAL FLOOR
     // ========================================
 
-    const backgroundGradient =
-        ctx.createRadialGradient(
-            canvas.width / 2,
-            canvas.height / 2,
-            100,
-            canvas.width / 2,
-            canvas.height / 2,
-            canvas.width
+    if (
+        hangarFloor.complete &&
+        hangarFloor.naturalWidth > 0
+    ) {
+
+        ctx.drawImage(
+            hangarFloor,
+            0,
+            0,
+            canvas.width,
+            canvas.height
         );
 
-    backgroundGradient.addColorStop(
-        0,
-        "#252525"
-    );
-
-    backgroundGradient.addColorStop(
-        1,
-        "#080808"
-    );
-
-    ctx.fillStyle =
-        backgroundGradient;
-
-    ctx.fillRect(
-        0,
-        0,
-        canvas.width,
-        canvas.height
-    );
+    }
 
 
     // ========================================
@@ -15777,68 +16320,6 @@ function drawHangar() {
 
     const platformHeight =
         hangarPlatform.height * scale;
-
-
-    // ========================================
-    // LIGHT UNDER PLATFORM
-    // ========================================
-
-    ctx.save();
-
-    ctx.translate(
-        centerX,
-        centerY
-    );
-
-    const glowRadius =
-        platformWidth / 2;
-
-    const glow =
-        ctx.createRadialGradient(
-            0,
-            0,
-            glowRadius * 0.82,
-            0,
-            0,
-            glowRadius * 1.08
-        );
-
-    glow.addColorStop(
-        0,
-        "rgba(255, 210, 120, 0)"
-    );
-
-    glow.addColorStop(
-        0.65,
-        "rgba(255, 210, 120, 0.08)"
-    );
-
-    glow.addColorStop(
-        0.85,
-        "rgba(255, 210, 120, 0.25)"
-    );
-
-    glow.addColorStop(
-        1,
-        "rgba(255, 210, 120, 0)"
-    );
-
-    ctx.fillStyle = glow;
-
-    ctx.beginPath();
-
-    ctx.arc(
-        0,
-        0,
-        glowRadius * 1.08,
-        0,
-        Math.PI * 2
-    );
-
-    ctx.fill();
-
-    ctx.restore();
-
 
     // ========================================
     // PLATFORM
@@ -16231,12 +16712,34 @@ function updateHangarTankRibbon() {
 
 function updateHangarTankStats() {
 
-    const tank =
-        selectedHangarTank;
+    const tank = selectedHangarTank;
 
-    if (!tank)
+    if (!tank) {
+
+        document.getElementById("hangarStatsTankName").textContent =
+            "НЕТ ТАНКОВ";
+
+        const emptyStats = [
+            "statHp",
+            "statDamage",
+            "statSpeed",
+            "statReverseSpeed",
+            "statHullTurn",
+            "statTurretTurn",
+            "statShellSpeed",
+            "statReload",
+            "moduleGunLevel",
+            "moduleTurretLevel",
+            "moduleEngineLevel",
+            "moduleTracksLevel"
+        ];
+
+        emptyStats.forEach(id => {
+            document.getElementById(id).textContent = "—";
+        });
+
         return;
-
+    }
 
     const battleData =
         getBattleTank(tank.id);
