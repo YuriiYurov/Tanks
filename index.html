@@ -643,6 +643,103 @@
 
     </div>
 
+    <div id="equipmentScreen">
+
+        <div id="equipmentTopBar">
+
+            <button id="equipmentBack">
+                ← НАЗАД
+            </button>
+
+            <div id="equipmentTitle">
+                СНАРЯЖЕНИЕ
+            </div>
+
+            <div id="equipmentMoney">
+                <img src="Krita1/money.png" alt="Деньги">
+                <span id="equipmentMoneyValue">0</span>
+            </div>
+
+        </div>
+
+        <div id="equipmentMain">
+
+            <div class="equipmentCard">
+
+                <div class="equipmentImage">
+                    <img src="Krita1/attack_drone.png" alt="Ударный дрон">
+                </div>
+
+                <div class="equipmentName">
+                    УДАРНЫЙ ДРОН
+                </div>
+
+                <div class="equipmentDescription">
+                    Поддерживает танк огнём и атакует обнаруженных противников.
+                </div>
+
+                <div class="equipmentUses">
+                    3 ПРИМЕНЕНИЯ ЗА БОЙ
+                </div>
+
+                <button class="equipmentBuyButton" data-drone="attack">
+                    КУПИТЬ — 4000
+                </button>
+
+            </div>
+
+            <div class="equipmentCard">
+
+                <div class="equipmentImage">
+                    <img src="Krita1/scout_drone.png" alt="Разведывательный дрон">
+                </div>
+
+                <div class="equipmentName">
+                    РАЗВЕДЫВАТЕЛЬНЫЙ ДРОН
+                </div>
+
+                <div class="equipmentDescription">
+                    Обнаруживает противников и помогает следить за обстановкой.
+                </div>
+
+                <div class="equipmentUses">
+                    3 ПРИМЕНЕНИЯ ЗА БОЙ
+                </div>
+
+                <button class="equipmentBuyButton" data-drone="scout">
+                    КУПИТЬ — 4000
+                </button>
+
+            </div>
+
+            <div class="equipmentCard">
+
+                <div class="equipmentImage">
+                    <img src="Krita1/medical_drone.png" alt="Лечебный дрон">
+                </div>
+
+                <div class="equipmentName">
+                    ЛЕЧЕБНЫЙ ДРОН
+                </div>
+
+                <div class="equipmentDescription">
+                    Восстанавливает прочность танка во время боя.
+                </div>
+
+                <div class="equipmentUses">
+                    3 ПРИМЕНЕНИЯ ЗА БОЙ
+                </div>
+
+                <button class="equipmentBuyButton" data-drone="medical">
+                    КУПИТЬ — 4000
+                </button>
+
+            </div>
+
+        </div>
+
+    </div>
+
     <div id="hangarBattleButton">
 
         <button id="battleButton">
@@ -778,9 +875,55 @@
 
         <canvas id="battleCanvas"></canvas>
 
+        <div id="droneTabletFills">
+            <div id="droneTabletLowerFill"></div>
+            <div id="droneTabletSideLeft"></div>
+            <div id="droneTabletSideRight"></div>
+        </div>
+
+        <img id="droneTabletFrame" src="Krita1/drone_control_frame.png" alt="">
+
+        <img id="tacticalFrameOverlay" src="Krita1/commander_frame.png" alt="">
+
+        <div id="tacticalCommandPanel">
+
+            <div class="tactical-panel-header">
+                КОМАНДИРСКИЙ РЕЖИМ
+            </div>
+
+            <div class="tactical-panel-divider"></div>
+
+            <div class="tactical-panel-label">
+                ВЫБРАННЫЙ ТАНК
+            </div>
+
+            <div id="tacticalTankName">
+                НЕТ ВЫБОРА
+            </div>
+
+            <div class="tactical-panel-label">
+                СОСТОЯНИЕ
+            </div>
+
+            <div id="tacticalTankHp">
+                HP: —
+            </div>
+
+            <div class="tactical-panel-controls">
+                <div>TAB — следующий союзник</div>
+                <div>1 — отступить к деревне</div>
+                <div>2 — вернуться на позиции</div>
+                <div>3 — выбрать всех союзников</div>
+                <div>ЛКМ — задать точку движения</div>
+                <div>СТРЕЛКИ — перемещение камеры</div>
+                <div>X — закрыть карту</div>
+            </div>
+
+        </div>
+
         <!-- ========================================
-         ПАНЕЛЬ СТРОИТЕЛЬСТВА
-    ======================================== -->
+            ПАНЕЛЬ СТРОИТЕЛЬСТВА
+        ======================================== -->
 
         <div id="constructionPanel">
 

@@ -38,6 +38,15 @@ const researchButton =
 const researchBack =
     document.getElementById("researchBack");
 
+const equipmentButton =
+    document.getElementById("equipmentButton");
+
+const equipmentScreen =
+    document.getElementById("equipmentScreen");
+
+const equipmentBack =
+    document.getElementById("equipmentBack");
+
 const nationUp =
     document.getElementById("nationUp");
 
@@ -266,6 +275,18 @@ const battleCanvas =
         "battleCanvas"
     );
 
+const tacticalCommandPanel =
+    document.getElementById("tacticalCommandPanel");
+
+const tacticalFrameOverlay =
+    document.getElementById("tacticalFrameOverlay");
+
+const tacticalTankName =
+    document.getElementById("tacticalTankName");
+
+const tacticalTankHp =
+    document.getElementById("tacticalTankHp");
+
 const minimapCanvas =
     document.getElementById(
         "minimapCanvas"
@@ -285,46 +306,17 @@ const battleCtx =
 battleCtx.imageSmoothingEnabled = true;
 battleCtx.imageSmoothingQuality = "high";
 
-const map1Image =
-    new Image();
-
-map1Image.src =
-    "Krita1/map1.png";
-
+const map1Image = new Image();
 const map1RoadImage = new Image();
 
-map1RoadImage.src =
-    "Krita1/map1_roads.png";
-
-const map2Image =
-    new Image();
-
-map2Image.src =
-    "Krita1/map2.png";
-
+const map2Image = new Image();
 const map2RoadImage = new Image();
 
-map2RoadImage.src =
-    "Krita1/map2_roads.png";
-
-
-const map3Image =
-    new Image();
-
-map3Image.src =
-    "Krita1/map3.png";
-
+const map3Image = new Image();
 const map3RoadImage = new Image();
-map3RoadImage.src = "Krita1/map3_roads.png";
 
-const map4Image =
-    new Image();
-
-map4Image.src =
-    "Krita1/map4.png";
-
+const map4Image = new Image();
 const map4RoadImage = new Image();
-map4RoadImage.src = "Krita1/map4_roads.png";
 
 const t26HullImage =
     new Image();
@@ -514,6 +506,9 @@ treeImage.src = "Krita1/tree.PNG";
 const pineImage = new Image();
 pineImage.src = "Krita1/pine.PNG";
 
+const baseFlagImage = new Image();
+baseFlagImage.src = "Krita1/base_flag.png";
+
 const cactus1Image = new Image();
 cactus1Image.src = "Krita1/cactus1.PNG";
 
@@ -566,6 +561,234 @@ let currentNation = 0;
 
 let playerMoney = 100000;
 
+const DRONE_PRICE = 4000;
+
+let ownedDrones = {};
+
+try {
+    ownedDrones =
+        JSON.parse(
+            localStorage.getItem("ownedDrones") || "{}"
+        ) || {};
+} catch (error) {
+    ownedDrones = {};
+}
+
+let selectedDrone =
+    localStorage.getItem("selectedDrone") || null;
+
+if (!ownedDrones[selectedDrone]) {
+    selectedDrone = null;
+}
+
+let droneUsesRemaining = 3;
+
+const DRONE_BOMB_DAMAGE = 250;
+const DRONE_BOMB_RADIUS = 140;
+const DRONE_BOMB_DELAY = 1000;
+
+let droneBombPending = false;
+
+let droneTabletOpen = false;
+
+let droneTabletPreviousZoom = null;
+
+const droneTabletFrame =
+    document.getElementById("droneTabletFrame");
+
+const droneBattlePanel =
+    document.createElement("div");
+
+droneBattlePanel.id = "droneBattlePanel";
+
+droneBattlePanel.innerHTML = `
+    <div id="droneBattleSlot">
+        <img id="droneBattleIcon" src="" alt="Дрон">
+        <span id="droneBattleUses">3</span>
+    </div>
+`;
+
+document.body.appendChild(droneBattlePanel);
+
+
+// ========================================
+// СТИЛИ БОЕВОЙ ЯЧЕЙКИ
+// ========================================
+
+const droneBattleStyle =
+    document.createElement("style");
+
+droneBattleStyle.textContent = `
+
+#droneBattlePanel {
+    display: none;
+
+    position: fixed;
+    left: 50%;
+    bottom: 22px;
+
+    transform: translateX(-50%);
+
+    z-index: 10001;
+
+    pointer-events: none;
+}
+
+#droneBattleSlot {
+    position: relative;
+
+    width: 58px;
+    height: 58px;
+
+    box-sizing: border-box;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    background: linear-gradient(
+        145deg,
+        rgba(55, 61, 51, 0.97),
+        rgba(17, 22, 18, 0.98)
+    );
+
+    border: 2px solid #9a8954;
+
+    border-radius: 5px;
+
+    box-shadow:
+        inset 0 0 10px rgba(0, 0, 0, 0.8),
+        0 3px 12px rgba(0, 0, 0, 0.7);
+}
+
+#droneBattleIcon {
+    width: 85%;
+    height: 85%;
+
+    object-fit: contain;
+}
+
+#droneBattleUses {
+    position: absolute;
+
+    right: -5px;
+    bottom: -5px;
+
+    min-width: 20px;
+    height: 20px;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    padding: 0 3px;
+
+    box-sizing: border-box;
+
+    color: white;
+
+    background: #252a20;
+
+    border: 1px solid #c7b36a;
+    border-radius: 4px;
+
+    font-family: Arial, sans-serif;
+    font-size: 12px;
+    font-weight: bold;
+}
+
+`;
+
+document.head.appendChild(droneBattleStyle);
+
+
+// ========================================
+// ОБНОВЛЕНИЕ ЯЧЕЙКИ ДРОНА
+// ========================================
+
+function updateDroneBattleUI(show = true) {
+
+    const icon =
+        document.getElementById("droneBattleIcon");
+
+    const uses =
+        document.getElementById("droneBattleUses");
+
+    if (
+        !show ||
+        !selectedDrone ||
+        !ownedDrones[selectedDrone]
+    ) {
+
+        droneBattlePanel.style.display = "none";
+
+        return;
+    }
+
+    const droneImages = {
+        attack: "Krita1/attack_drone.png",
+        scout: "Krita1/scout_drone.png",
+        medical: "Krita1/medical_drone.png"
+    };
+
+    icon.src = droneImages[selectedDrone];
+
+    uses.textContent = droneUsesRemaining;
+
+    droneBattlePanel.style.display = "block";
+}
+
+function detonateAttackDroneBomb(x, y) {
+
+    // Эффект взрыва в точке падения бомбы
+    createDroneBombExplosion(x, y);
+
+    for (const enemy of enemyTanks) {
+
+        if (
+            !enemy ||
+            enemy.destroyed ||
+            enemy.hp <= 0
+        ) {
+            continue;
+        }
+
+        const distance = Math.hypot(
+            enemy.x - x,
+            enemy.y - y
+        );
+
+        // Проверяем радиус поражения
+        if (distance > DRONE_BOMB_RADIUS) {
+            continue;
+        }
+
+        // Наносим урон
+        enemy.hp = Math.max(
+            0,
+            enemy.hp - DRONE_BOMB_DAMAGE
+        );
+
+        // Если танк уничтожен
+        if (enemy.hp <= 0 && !enemy.destroyed) {
+
+            enemy.hp = 0;
+            enemy.destroyed = true;
+            enemy.speed = 0;
+
+            createWreckSmoke(enemy);
+
+            createExplosion(
+                enemy.x,
+                enemy.y,
+                1.2
+            );
+        }
+    }
+
+    console.log("БОМБА УДАРНОГО ДРОНА ВЗОРВАЛАСЬ!");
+}
+
 let selectedHangarTank = null;
 
 const mapTrees = [];
@@ -585,10 +808,8 @@ const smokeImages = [
 ];
 
 const cactusImages = [
-    cactus1Image,
     cactus2Image,
-    cactus3Image,
-    cactus4Image
+    cactus3Image
 ];
 
 const researchPrices = {
@@ -1562,6 +1783,54 @@ map4RoadImage.addEventListener("load", () => {
 
 function getBattleViewport() {
 
+    const width = battleCanvas.clientWidth;
+    const height = battleCanvas.clientHeight;
+
+    // ========================================
+    // КОМАНДИРСКИЙ РЕЖИМ — ПРАВОЕ ОКНО
+    // ========================================
+    if (droneTabletOpen) {
+
+        const left = width * 0.225;
+        const top = height * 0.105;
+
+        const right = width * 0.965;
+        const bottom = height * 0.920;
+
+        return {
+            left,
+            top,
+            right,
+            bottom,
+
+            width: right - left,
+            height: bottom - top
+        };
+    }
+
+    if (tacticalCommandMode) {
+
+        const left = width * 0.318;
+        const top = height * 0.060;
+
+        const right = width * 0.965;
+        const bottom = height * 0.945;
+
+        return {
+            left,
+            top,
+            right,
+            bottom,
+
+            width: right - left,
+            height: bottom - top
+        };
+    }
+
+    // ========================================
+    // ОБЫЧНЫЙ РЕЖИМ
+    // ========================================
+
     let right = 0;
     let bottom = 0;
 
@@ -1584,14 +1853,12 @@ function getBattleViewport() {
             allyPanel.getBoundingClientRect().height;
     }
 
-    const width = battleCanvas.clientWidth;
-    const height = battleCanvas.clientHeight;
-
     return {
         left: 0,
         top: 0,
         right: width - right,
         bottom: height - bottom,
+
         width: Math.max(1, width - right),
         height: Math.max(1, height - bottom)
     };
@@ -1625,6 +1892,93 @@ let allyTanks = [];
 let playerSwitchMode = false;
 let selectedSwitchAllyIndex = 0;
 let switchableAllies = [];
+
+let tacticalCommandMode = false;
+let selectedCommandAlly = null;
+let commandAllAlliesPending = false;
+let alliesRetreating = false;
+
+let TEST_DISABLE_ENEMY_SPAWN = false;
+function getRandomCommandPoint(centerX, centerY, radius, reservedPoints) {
+
+    for (let attempt = 0; attempt < 60; attempt++) {
+
+        const angle = Math.random() * Math.PI * 2;
+        const distance = Math.sqrt(Math.random()) * radius;
+
+        const x = centerX + Math.cos(angle) * distance;
+        const y = centerY + Math.sin(angle) * distance;
+
+        if (
+            x < 100 ||
+            x > MAP_WIDTH - 100 ||
+            y < 100 ||
+            y > MAP_HEIGHT - 100
+        ) {
+            continue;
+        }
+
+        if (houseCollision(x, y, 45)) {
+            continue;
+        }
+
+        // Не даём союзникам получать слишком близкие точки
+        const overlaps = reservedPoints.some(point =>
+            Math.hypot(point.x - x, point.y - y) < 100
+        );
+
+        if (overlaps) {
+            continue;
+        }
+
+        const point = { x, y };
+
+        reservedPoints.push(point);
+
+        return point;
+    }
+
+    // Запасной вариант, если свободное место не найдено
+    const fallback = {
+        x: Math.max(100, Math.min(MAP_WIDTH - 100, centerX)),
+        y: Math.max(100, Math.min(MAP_HEIGHT - 100, centerY))
+    };
+
+    reservedPoints.push(fallback);
+
+    return fallback;
+}
+
+
+// ========================================
+// ОТПРАВЛЯЕМ ВСЕХ СОЮЗНИКОВ К ТОЧКЕ
+// ========================================
+
+function commandAllAlliesToArea(centerX, centerY, radius = 200) {
+
+    const availableAllies = allyTanks.filter(ally =>
+        ally &&
+        !ally.destroyed &&
+        ally.hp > 0
+    );
+
+    const reservedPoints = [];
+
+    for (const ally of availableAllies) {
+
+        const point = getRandomCommandPoint(
+            centerX,
+            centerY,
+            radius,
+            reservedPoints
+        );
+
+        ally.commandMoveTarget = {
+            x: point.x,
+            y: point.y
+        };
+    }
+}
 
 const BATTLE_PHASES = [
 
@@ -2423,31 +2777,79 @@ const battleMaps = [
         id: "map1",
         name: "Равнина",
         image: map1Image,
-        roadImage: map1RoadImage
+        imageSrc: "Krita1/map1.png",
+        roadImage: map1RoadImage,
+        roadSrc: "Krita1/map1_roads.png"
     },
 
     {
         id: "map2",
         name: "Лес",
         image: map2Image,
-        roadImage: map2RoadImage
+        imageSrc: "Krita1/map2.png",
+        roadImage: map2RoadImage,
+        roadSrc: "Krita1/map2_roads.png"
     },
 
     {
         id: "map3",
         name: "Север",
         image: map3Image,
-        roadImage: map3RoadImage
+        imageSrc: "Krita1/map3.png",
+        roadImage: map3RoadImage,
+        roadSrc: "Krita1/map3_roads.png"
     },
 
     {
         id: "map4",
         name: "Пустыня",
         image: map4Image,
-        roadImage: map4RoadImage
+        imageSrc: "Krita1/map4.png",
+        roadImage: map4RoadImage,
+        roadSrc: "Krita1/map4_roads.png"
     }
 
 ];
+
+function loadBattleMap(map) {
+
+    function loadImage(image, src) {
+
+        if (image.complete && image.naturalWidth > 0) {
+            return Promise.resolve();
+        }
+
+        return new Promise((resolve, reject) => {
+
+            image.addEventListener("load", resolve, { once: true });
+
+            image.addEventListener("error", () => {
+                reject(new Error("Не удалось загрузить изображение: " + src));
+            }, { once: true });
+
+            if (!image.src || !image.getAttribute("src")) {
+                image.src = src;
+            }
+
+        });
+
+    }
+
+    return Promise.all([
+
+        loadImage(map.image, map.imageSrc),
+        loadImage(map.roadImage, map.roadSrc)
+
+    ]).then(() => {
+
+        if (map.id === "map1") buildMap1RoadMask();
+        if (map.id === "map2") buildMap2RoadMask();
+        if (map.id === "map3") buildMap3RoadMask();
+        if (map.id === "map4") buildMap4RoadMask();
+
+    });
+
+}
 
 const battleMouse = {
     x: 0,
@@ -2500,15 +2902,18 @@ function addMoney(amount) {
 function updateMoneyUI() {
 
     const moneyElement =
-        document.getElementById(
-            "moneyValue"
-        );
+        document.getElementById("moneyValue");
 
-    if (!moneyElement)
-        return;
+    const equipmentMoneyElement =
+        document.getElementById("equipmentMoneyValue");
 
-    moneyElement.textContent =
-        playerMoney;
+    if (moneyElement) {
+        moneyElement.textContent = playerMoney;
+    }
+
+    if (equipmentMoneyElement) {
+        equipmentMoneyElement.textContent = playerMoney;
+    }
 }
 
 battleCanvas.addEventListener(
@@ -2695,6 +3100,10 @@ startOperationButton.addEventListener(
             return;
         }
 
+        droneUsesRemaining = 3;
+
+        updateDroneBattleUI(false);
+
 
         // ========================================
         // ОЧИЩАЕМ СТАРУЮ ДЕРЕВНЮ
@@ -2702,13 +3111,6 @@ startOperationButton.addEventListener(
 
         mapHouses.length = 0;
         mapHedgehogs.length = 0;
-
-        // ========================================
-        // ДЕРЕВЬЯ ОСТАЮТСЯ
-        // ========================================
-
-        generateMapNature();
-
 
         // ========================================
         // СОЗДАЁМ ИГРОКА
@@ -2828,6 +3230,8 @@ document.body.appendChild(
 
 returnToHangarButton.addEventListener("click", function () {
     returnToHangarButton.style.display = "none";
+
+    droneBattlePanel.style.display = "none";
 
     // ========================================
     // ОЧИЩАЕМ ОБЪЕКТЫ ПРЕДЫДУЩЕЙ ОПЕРАЦИИ
@@ -4027,6 +4431,12 @@ function spawnBattleWave(
 
 function startNextBattleWave() {
 
+    const TEST_DISABLE_ENEMY_SPAWN = false;
+
+    if (TEST_DISABLE_ENEMY_SPAWN) {
+        return;
+    }
+
     currentBattleWave++;
 
     // ====================================
@@ -4132,6 +4542,10 @@ function completeBattlePhase() {
 function updateBattleWaves(
     deltaTime
 ) {
+
+    if (TEST_DISABLE_ENEMY_SPAWN) {
+        return;
+    }
 
     if (
         battleWaveState ===
@@ -4366,17 +4780,17 @@ function battleScreenToWorld(
         camera.x +
         (
             canvasX -
+            viewport.left -
             viewport.width / 2
-        ) /
-        camera.zoom;
+        ) / camera.zoom;
 
     const worldY =
         camera.y +
         (
             canvasY -
+            viewport.top -
             viewport.height / 2
-        ) /
-        camera.zoom;
+        ) / camera.zoom;
 
     return {
         x: worldX,
@@ -4523,10 +4937,115 @@ function updateSwitchCamera() {
 
 }
 
+function updateTacticalCamera(deltaTime) {
+
+    const viewport = getBattleViewport();
+
+    const speed = 650;
+    const dt = deltaTime / 1000;
+
+    if (keys["ArrowLeft"]) {
+        camera.x -= speed * dt;
+    }
+
+    if (keys["ArrowRight"]) {
+        camera.x += speed * dt;
+    }
+
+    if (keys["ArrowUp"]) {
+        camera.y -= speed * dt;
+    }
+
+    if (keys["ArrowDown"]) {
+        camera.y += speed * dt;
+    }
+
+    const halfWidth =
+        viewport.width / (2 * camera.zoom);
+
+    const halfHeight =
+        viewport.height / (2 * camera.zoom);
+
+    camera.x = Math.max(
+        halfWidth,
+        Math.min(MAP_WIDTH - halfWidth, camera.x)
+    );
+
+    camera.y = Math.max(
+        halfHeight,
+        Math.min(MAP_HEIGHT - halfHeight, camera.y)
+    );
+}
+
+// ========================================
+// ОБНОВЛЕНИЕ КОМАНДИРСКОЙ ПАНЕЛИ
+// ========================================
+
+function updateTacticalCommandUI() {
+
+    tacticalCommandPanel.style.display =
+        tacticalCommandMode ? "block" : "none";
+
+    if (!tacticalCommandMode) {
+        return;
+    }
+
+    const availableAllies = allyTanks.filter(
+        ally =>
+            ally &&
+            !ally.destroyed &&
+            ally.hp > 0
+    );
+
+    // Если выбранный танк уничтожен — выбираем другого
+    if (
+        !selectedCommandAlly ||
+        !availableAllies.includes(selectedCommandAlly)
+    ) {
+        selectedCommandAlly =
+            availableAllies[0] || null;
+    }
+
+    if (!selectedCommandAlly) {
+
+        tacticalTankName.textContent =
+            "НЕТ СОЮЗНИКОВ";
+
+        tacticalTankHp.textContent =
+            "HP: —";
+
+        return;
+    }
+
+    const ally = selectedCommandAlly;
+
+    const name =
+        ally.battleData?.name ||
+        ally.name ||
+        "СОЮЗНЫЙ ТАНК";
+
+    const hpPercent = Math.round(
+        Math.max(0, ally.hp / ally.maxHp) * 100
+    );
+
+    tacticalTankName.textContent = name;
+
+    tacticalTankHp.textContent =
+        `HP: ${hpPercent}%`;
+}
+
+function isInsideVillageFlagZone(x, y) {
+    return Math.hypot(
+        x - battleVillageX,
+        y - battleVillageY
+    ) < 500;
+}
+
 function generateMapNature() {
 
     mapTrees.length = 0;
-
+    staticMapObjectsCache = null;
+    staticMapObjectsCacheKey = "";
 
     // ========================================
     // КАРТА 1 — ЛЕС
@@ -4546,7 +5065,7 @@ function generateMapNature() {
 
         }
 
-        for (let i = 0; i < 120; i++) {
+        for (let i = 0; i < 80; i++) {
 
             let placed = false;
 
@@ -4581,6 +5100,10 @@ function generateMapNature() {
                         radius
                     )
                 ) {
+                    continue;
+                }
+
+                if (isInsideVillageFlagZone(x, y)) {
                     continue;
                 }
 
@@ -4635,6 +5158,10 @@ function generateMapNature() {
                     continue;
                 }
 
+                if (isInsideVillageFlagZone(x, y)) {
+                    continue;
+                }
+
                 mapTrees.push({
                     x: x,
                     y: y,
@@ -4661,7 +5188,7 @@ function generateMapNature() {
             }
         }
 
-        for (let i = 0; i < 150; i++) {
+        for (let i = 0; i < 100; i++) {
 
             for (let attempt = 0; attempt < 150; attempt++) {
 
@@ -4672,6 +5199,10 @@ function generateMapNature() {
                 const radius = 110 * scale;
 
                 if (isMap3RoadArea(x, y, radius)) {
+                    continue;
+                }
+
+                if (isInsideVillageFlagZone(x, y)) {
                     continue;
                 }
 
@@ -4700,7 +5231,7 @@ function generateMapNature() {
             }
         }
 
-        for (let i = 0; i < 40; i++) {
+        for (let i = 0; i < 20; i++) {
 
             for (let attempt = 0; attempt < 150; attempt++) {
 
@@ -4711,6 +5242,10 @@ function generateMapNature() {
                 const radius = 110 * scale;
 
                 if (isMap4RoadArea(x, y, radius)) {
+                    continue;
+                }
+
+                if (isInsideVillageFlagZone(x, y)) {
                     continue;
                 }
 
@@ -5254,6 +5789,138 @@ function updateAllyAI(
     if (ally.isPlayerControlled)
         return;
 
+    if (
+        ally.commandMoveTarget &&
+        !ally.aiEngaged
+    ) {
+
+        let enemyOnPath = null;
+        let closestEnemyDistance = Infinity;
+
+        for (const enemy of enemyTanks) {
+
+            if (!enemy || enemy.destroyed || enemy.hp <= 0)
+                continue;
+
+            const distance = Math.hypot(
+                enemy.x - ally.x,
+                enemy.y - ally.y
+            );
+
+            if (
+                distance <= 700 &&
+                distance < closestEnemyDistance
+            ) {
+                closestEnemyDistance = distance;
+                enemyOnPath = enemy;
+            }
+        }
+
+        // Если заметили врага — вступаем в бой
+        if (enemyOnPath) {
+
+            ally.aiEngaged = true;
+            ally.aiTarget = enemyOnPath;
+
+        }
+    }
+
+    // ========================================
+    // ДВИЖЕНИЕ К НАЗНАЧЕННОЙ ТОЧКЕ
+    // ========================================
+
+    if (
+        ally.commandMoveTarget &&
+        !ally.aiEngaged
+    ) {
+
+        const target = ally.commandMoveTarget;
+
+        const dx = target.x - ally.x;
+        const dy = target.y - ally.y;
+
+        const distance = Math.hypot(dx, dy);
+
+        // Точка достигнута
+        if (distance < 25) {
+
+            ally.commandMoveTarget = null;
+
+            applyTankMovement(
+                ally,
+                0,
+                deltaTime
+            );
+
+            return;
+        }
+
+        // Направление движения
+        const targetAngle = Math.atan2(dx, -dy);
+
+        rotateTankTowards(
+            ally,
+            targetAngle,
+            deltaTime
+        );
+
+        // Проверяем, насколько танк развернулся
+        const angleDifference = Math.atan2(
+            Math.sin(targetAngle - ally.hull.angle),
+            Math.cos(targetAngle - ally.hull.angle)
+        );
+
+        if (Math.abs(angleDifference) < 0.15) {
+
+            applyTankMovement(
+                ally,
+                ally.maxSpeed,
+                deltaTime
+            );
+
+        } else {
+
+            applyTankMovement(
+                ally,
+                0,
+                deltaTime
+            );
+        }
+
+        // Рассчитываем новую позицию
+        const dt = deltaTime / 1000;
+
+        const nextX =
+            ally.x +
+            Math.sin(ally.hull.angle) *
+            ally.speed *
+            dt;
+
+        const nextY =
+            ally.y -
+            Math.cos(ally.hull.angle) *
+            ally.speed *
+            dt;
+
+        // Не позволяем ехать сквозь препятствия
+        if (
+            !tankCollision(nextX, nextY, ally)
+        ) {
+
+            ally.x = nextX;
+            ally.y = nextY;
+
+        } else {
+
+            applyTankMovement(
+                ally,
+                0,
+                deltaTime
+            );
+        }
+
+        return;
+    }
 
     const dt =
         deltaTime / 1000;
@@ -9440,10 +10107,12 @@ function updatePlayerTurret(deltaTime) {
 
     const tankScreenX =
         (playerTank.x - camera.x) * camera.zoom +
+        viewport.left +
         viewport.width / 2;
 
     const tankScreenY =
         (playerTank.y - camera.y) * camera.zoom +
+        viewport.top +
         viewport.height / 2;
 
     // Направление на мышь
@@ -9500,6 +10169,9 @@ function updatePlayerTurret(deltaTime) {
 // DRAW BATTLE MAP
 // ========================================
 
+let staticMapObjectsCache = null;
+let staticMapObjectsCacheKey = "";
+
 function drawBattleMap() {
 
     battleCtx.clearRect(
@@ -9518,8 +10190,8 @@ function drawBattleMap() {
     battleCtx.beginPath();
 
     battleCtx.rect(
-        0,
-        0,
+        viewport.left,
+        viewport.top,
         viewport.width,
         viewport.height
     );
@@ -9532,8 +10204,8 @@ function drawBattleMap() {
     // ====================================
 
     battleCtx.translate(
-        viewport.width / 2,
-        viewport.height / 2
+        viewport.left + viewport.width / 2,
+        viewport.top + viewport.height / 2
     );
 
 
@@ -9564,33 +10236,83 @@ function drawBattleMap() {
     }
 
     // ====================================
-    // КАРТА
+    // ОТРИСОВКА ТОЛЬКО ВИДИМОЙ ЧАСТИ КАРТЫ
     // ====================================
 
-    battleCtx.drawImage(
-        currentBattleMap.image,
-        0,
-        0,
-        MAP_WIDTH,
-        MAP_HEIGHT
-    );
+    function drawVisibleMapLayer(image) {
 
-    if (
-        currentBattleMap.roadImage &&
-        currentBattleMap.roadImage.complete &&
-        currentBattleMap.roadImage.naturalWidth > 0
-    ) {
+        if (
+            !image ||
+            !image.complete ||
+            image.naturalWidth === 0
+        ) {
+            return;
+        }
+
+        // Размер видимой области в игровых координатах
+        const halfWidth =
+            viewport.width / (2 * camera.zoom);
+
+        const halfHeight =
+            viewport.height / (2 * camera.zoom);
+
+        // Границы камеры с небольшим запасом
+        const left = Math.max(0, camera.x - halfWidth);
+        const top = Math.max(0, camera.y - halfHeight);
+
+        const right = Math.min(MAP_WIDTH, camera.x + halfWidth);
+        const bottom = Math.min(MAP_HEIGHT, camera.y + halfHeight);
+
+        const worldWidth = right - left;
+        const worldHeight = bottom - top;
+
+        if (worldWidth <= 0 || worldHeight <= 0) return;
+
+        // Переводим игровые координаты в координаты PNG
+        const sx = left / MAP_WIDTH * image.naturalWidth;
+        const sy = top / MAP_HEIGHT * image.naturalHeight;
+
+        const sw = worldWidth / MAP_WIDTH * image.naturalWidth;
+        const sh = worldHeight / MAP_HEIGHT * image.naturalHeight;
 
         battleCtx.drawImage(
-            currentBattleMap.roadImage,
-            0,
-            0,
-            MAP_WIDTH,
-            MAP_HEIGHT
+            image,
+            sx, sy, sw, sh,
+            left, top, worldWidth, worldHeight
         );
 
     }
 
+    // Сначала ландшафт
+    drawVisibleMapLayer(currentBattleMap.image);
+
+    // Затем дороги
+    drawVisibleMapLayer(currentBattleMap.roadImage);
+
+    if (!villageBuildMode) {
+
+        battleCtx.beginPath();
+
+        battleCtx.arc(
+            battleVillageX,
+            battleVillageY,
+            300,
+            0,
+            Math.PI * 2
+        );
+
+        battleCtx.strokeStyle = "rgba(80, 170, 255, 0.8)";
+        battleCtx.lineWidth = 5 / camera.zoom;
+
+        battleCtx.setLineDash([
+            18 / camera.zoom,
+            12 / camera.zoom
+        ]);
+
+        battleCtx.stroke();
+        battleCtx.setLineDash([]);
+
+    }
 
     // ========================================
     // ДЫМ — ПОД ВСЕМИ ОБЪЕКТАМИ
@@ -9604,189 +10326,279 @@ function drawBattleMap() {
         enemySmoke
     );
 
-    const mapObjects = [];
+    // ========================================
+    // ГРАНИЦЫ ВИДИМОЙ ОБЛАСТИ
+    // ========================================
+
+    const viewHalfWidth =
+        viewport.width / (2 * camera.zoom) + 300;
+
+    const viewHalfHeight =
+        viewport.height / (2 * camera.zoom) + 300;
+
+    const visibleLeft = camera.x - viewHalfWidth;
+    const visibleRight = camera.x + viewHalfWidth;
+
+    const visibleTop = camera.y - viewHalfHeight;
+    const visibleBottom = camera.y + viewHalfHeight;
+
+    function isObjectVisible(x, y, width, height) {
+        return !(
+            x + width / 2 < visibleLeft ||
+            x - width / 2 > visibleRight ||
+            y + height / 2 < visibleTop ||
+            y - height / 2 > visibleBottom
+        );
+    }
 
     drawTankTracks();
+
     // ========================================
-    // ДОБАВЛЯЕМ ДЕРЕВЬЯ
+    // СОЗДАЁМ КЭШ СТАТИЧЕСКИХ ОБЪЕКТОВ
     // ========================================
 
-    for (const tree of mapTrees) {
+    const cacheKey =
+        mapTrees.length + "|" +
+        mapHouses.length + "|" +
+        mapHedgehogs.length + "|" +
+        battleVillageX + "|" +
+        battleVillageY + "|" +
+        (baseFlagImage.complete ? 1 : 0) + "|" +
+        (villageBuildMode ? 1 : 0);
 
-        if (!tree.image)
-            continue;
+    if (
+        staticMapObjectsCache === null ||
+        staticMapObjectsCacheKey !== cacheKey
+    ) {
 
+        staticMapObjectsCache = [];
 
-        const baseWidth =
-            tree.image === pineImage
-                ? 170
-                : 200;
+        // ДЕРЕВЬЯ
 
-        const width =
-            baseWidth * tree.scale;
+        for (const tree of mapTrees) {
 
-        const height =
-            width *
-            (
-                tree.image.height /
-                tree.image.width
-            );
+            if (!tree.image) continue;
 
+            const baseWidth =
+                tree.image === pineImage ? 170 : 200;
 
-        mapObjects.push({
+            const width = baseWidth * tree.scale;
 
-            type: "tree",
+            const height =
+                width * (tree.image.height / tree.image.width);
 
-            object: tree,
+            staticMapObjectsCache.push({
+                type: "tree",
+                object: tree,
+                width: width,
+                height: height,
+                depthY: tree.y + height / 2
+            });
 
-            width: width,
+        }
 
-            height: height,
+        // ДОМА
 
-            // НИЖНЯЯ ТОЧКА ДЕРЕВА
-            depthY:
-                tree.y +
-                height / 2
+        for (const house of mapHouses) {
 
-        });
+            if (!house.image) continue;
+
+            const width = 260 * house.scale;
+
+            const height =
+                width * (house.image.height / house.image.width);
+
+            staticMapObjectsCache.push({
+                type: "house",
+                object: house,
+                width: width,
+                height: height,
+                depthY: house.y + height / 2
+            });
+
+        }
+
+        // ПРОТИВОТАНКОВЫЕ ЁЖИ
+
+        for (const hedgehog of mapHedgehogs) {
+
+            if (!hedgehog.image) continue;
+
+            const width = 80 * hedgehog.scale;
+
+            const height =
+                width * (hedgehog.image.height / hedgehog.image.width);
+
+            staticMapObjectsCache.push({
+                type: "hedgehog",
+                object: hedgehog,
+                width: width,
+                height: height,
+                depthY: hedgehog.y + height / 2
+            });
+
+        }
+
+        if (
+            !villageBuildMode &&
+            baseFlagImage.complete &&
+            baseFlagImage.naturalWidth > 0
+        ) {
+            const flagHeight = 360;
+
+            const flagWidth =
+                flagHeight *
+                baseFlagImage.naturalWidth /
+                baseFlagImage.naturalHeight;
+
+            const flagObject = {
+                x: battleVillageX,
+                y: battleVillageY,
+                image: baseFlagImage
+            };
+
+            staticMapObjectsCache.push({
+                type: "baseFlag",
+                object: flagObject,
+                width: flagWidth,
+                height: flagHeight,
+                depthY: battleVillageY + 45
+            });
+        }
+
+        // СОРТИРУЕМ СТАТИЧЕСКИЕ ОБЪЕКТЫ ОДИН РАЗ
+
+        staticMapObjectsCache.sort(
+            (a, b) => a.depthY - b.depthY
+        );
+
+        staticMapObjectsCacheKey = cacheKey;
 
     }
 
+    // ========================================
+    // ОСТАВЛЯЕМ ТОЛЬКО ВИДИМЫЕ СТАТИЧЕСКИЕ ОБЪЕКТЫ
+    // ========================================
 
-    for (const house of mapHouses) {
+    const visibleStaticObjects = [];
 
-        if (!house.image)
-            continue;
+    for (const obj of staticMapObjectsCache) {
 
-
-        const width =
-            260 * house.scale;
-
-        const height =
-            width *
-            (
-                house.image.height /
-                house.image.width
-            );
-
-
-        mapObjects.push({
-
-            type: "house",
-
-            object: house,
-
-            width: width,
-
-            height: height,
-
-            // НИЖНЯЯ ТОЧКА ДОМА
-            depthY:
-                house.y +
-                height / 2
-
-        });
-
-    }
-
-
-    for (const hedgehog of mapHedgehogs) {
-
-        if (!hedgehog.image)
-            continue;
-
-        const width =
-            80 * hedgehog.scale;
-
-        const height =
-            width *
-            (
-                hedgehog.image.height /
-                hedgehog.image.width
-            );
-
-        mapObjects.push({
-
-            type: "hedgehog",
-
-            object: hedgehog,
-
-            width: width,
-
-            height: height,
-
-            depthY:
-                hedgehog.y +
-                height / 2
-
-        });
+        if (
+            isObjectVisible(
+                obj.object.x,
+                obj.object.y,
+                obj.width,
+                obj.height
+            )
+        ) {
+            visibleStaticObjects.push(obj);
+        }
 
     }
 
     // ========================================
-    // ДОБАВЛЯЕМ ТАНКИ В ОБЩУЮ СИСТЕМУ ГЛУБИНЫ
+    // ДИНАМИЧЕСКИЕ ОБЪЕКТЫ — ТАНКИ
     // ========================================
 
-    mapObjects.push({
+    const dynamicMapObjects = [];
 
+    dynamicMapObjects.push({
         type: "tank",
-
         object: playerTank,
-
-        // Нижняя точка танка
-        depthY:
-            playerTank.y + 35
-
+        depthY: playerTank.y + 35
     });
-
 
     for (const enemy of enemyTanks) {
 
-        if (!enemy)
-            continue;
+        if (!enemy) continue;
 
-        mapObjects.push({
-
+        dynamicMapObjects.push({
             type: "tank",
-
             object: enemy,
-
-            depthY:
-                enemy.y + 35
-
+            depthY: enemy.y + 35
         });
 
     }
-
 
     for (const ally of allyTanks) {
 
-        if (!ally)
-            continue;
+        if (!ally) continue;
 
-        mapObjects.push({
-
+        dynamicMapObjects.push({
             type: "tank",
-
             object: ally,
-
-            depthY:
-                ally.y + 35
-
+            depthY: ally.y + 35
         });
 
     }
 
+    // Сортируем только танки
 
-    // ========================================
-    // СОРТИРУЕМ ВСЁ ВМЕСТЕ
-    // ========================================
-
-    mapObjects.sort(
-        (a, b) =>
-            a.depthY - b.depthY
+    dynamicMapObjects.sort(
+        (a, b) => a.depthY - b.depthY
     );
 
+    // ========================================
+    // ОБЪЕДИНЯЕМ ДВЕ УЖЕ ОТСОРТИРОВАННЫЕ ГРУППЫ
+    // ========================================
+
+    const mapObjects = [];
+
+    let staticIndex = 0;
+    let dynamicIndex = 0;
+
+    while (
+        staticIndex < visibleStaticObjects.length &&
+        dynamicIndex < dynamicMapObjects.length
+    ) {
+
+        if (
+            visibleStaticObjects[staticIndex].depthY <=
+            dynamicMapObjects[dynamicIndex].depthY
+        ) {
+
+            mapObjects.push(
+                visibleStaticObjects[staticIndex]
+            );
+
+            staticIndex++;
+
+        } else {
+
+            mapObjects.push(
+                dynamicMapObjects[dynamicIndex]
+            );
+
+            dynamicIndex++;
+
+        }
+
+    }
+
+    // Добавляем оставшиеся статические объекты
+
+    while (staticIndex < visibleStaticObjects.length) {
+
+        mapObjects.push(
+            visibleStaticObjects[staticIndex]
+        );
+
+        staticIndex++;
+
+    }
+
+    // Добавляем оставшиеся танки
+
+    while (dynamicIndex < dynamicMapObjects.length) {
+
+        mapObjects.push(
+            dynamicMapObjects[dynamicIndex]
+        );
+
+        dynamicIndex++;
+
+    }
 
     // ========================================
     // ОТРИСОВКА ВСЕХ ОБЪЕКТОВ
@@ -9805,7 +10617,8 @@ function drawBattleMap() {
         if (
             obj.type !== "tank" &&
             obj.type !== "tree" &&
-            obj.type !== "pine"
+            obj.type !== "pine" &&
+            obj.type !== "baseFlag"
         ) {
 
             battleCtx.save();
@@ -9856,7 +10669,20 @@ function drawBattleMap() {
             continue;
         }
 
+        // ФЛАГ БАЗЫ
 
+        if (obj.type === "baseFlag") {
+
+            battleCtx.drawImage(
+                object.image,
+                object.x - obj.width * 0.38,
+                object.y - obj.height * 0.88,
+                obj.width,
+                obj.height
+            );
+
+            continue;
+        }
         // ====================================
         // ЁЖ
         // ====================================
@@ -9950,7 +10776,73 @@ function drawBattleMap() {
 
     }
 
+    // ========================================
+    // ВЫДЕЛЕНИЕ СОЮЗНИКОВ
+    // ========================================
 
+    if (tacticalCommandMode) {
+
+        const alliesToHighlight = commandAllAlliesPending
+            ? allyTanks.filter(ally =>
+                ally &&
+                !ally.destroyed &&
+                ally.hp > 0
+            )
+            : (
+                selectedCommandAlly &&
+                    !selectedCommandAlly.destroyed
+                    ? [selectedCommandAlly]
+                    : []
+            );
+
+        for (const ally of alliesToHighlight) {
+
+            const hitbox =
+                ally.battleData?.hitbox ||
+                { width: 110, length: 60 };
+
+            battleCtx.save();
+
+            battleCtx.translate(
+                ally.x,
+                ally.y
+            );
+
+            battleCtx.rotate(
+                ally.hull.angle
+            );
+
+            battleCtx.strokeStyle = "#e7c75b";
+
+            battleCtx.lineWidth =
+                3 / camera.zoom;
+
+            battleCtx.setLineDash([
+                12 / camera.zoom,
+                7 / camera.zoom
+            ]);
+
+            battleCtx.shadowColor = "#e7c75b";
+
+            battleCtx.shadowBlur = 12;
+
+            battleCtx.beginPath();
+
+            battleCtx.ellipse(
+                0,
+                0,
+                hitbox.width * 0.75,
+                hitbox.length * 0.85,
+                0,
+                0,
+                Math.PI * 2
+            );
+
+            battleCtx.stroke();
+
+            battleCtx.restore();
+        }
+    }
     // ========================================
     // СНАРЯДЫ
     // ========================================
@@ -10107,6 +10999,107 @@ function drawBattleMap() {
     battleCtx.restore();
 }
 
+function drawDroneCrosshair() {
+
+    if (!droneTabletOpen) {
+        return;
+    }
+
+    const viewport = getBattleViewport();
+
+    // Центр главного экрана планшета
+    const centerX =
+        viewport.left + viewport.width / 2;
+
+    const centerY =
+        viewport.top + viewport.height / 2;
+
+    // Проверяем попадание центра прицела
+    // в хитбокс любого живого противника
+    const targetLocked = enemyTanks.some(enemy => {
+
+        if (
+            !enemy ||
+            enemy.destroyed ||
+            enemy.hp <= 0 ||
+            !enemy.battleData?.hitbox
+        ) {
+            return false;
+        }
+
+        return isShellInsideTankHitbox(
+            camera.x,
+            camera.y,
+            enemy
+        );
+    });
+
+    const color = targetLocked
+        ? "#39ff45"
+        : "#ff2020";
+
+    battleCtx.save();
+
+    battleCtx.strokeStyle = color;
+    battleCtx.fillStyle = color;
+    battleCtx.lineWidth = 2;
+
+    battleCtx.shadowColor = color;
+    battleCtx.shadowBlur = 12;
+
+    // Центральный круг
+    battleCtx.beginPath();
+
+    battleCtx.arc(
+        centerX,
+        centerY,
+        9,
+        0,
+        Math.PI * 2
+    );
+
+    battleCtx.stroke();
+
+    // Верхняя линия
+    battleCtx.beginPath();
+    battleCtx.moveTo(centerX, centerY - 19);
+    battleCtx.lineTo(centerX, centerY - 6);
+    battleCtx.stroke();
+
+    // Нижняя линия
+    battleCtx.beginPath();
+    battleCtx.moveTo(centerX, centerY + 6);
+    battleCtx.lineTo(centerX, centerY + 19);
+    battleCtx.stroke();
+
+    // Левая линия
+    battleCtx.beginPath();
+    battleCtx.moveTo(centerX - 19, centerY);
+    battleCtx.lineTo(centerX - 6, centerY);
+    battleCtx.stroke();
+
+    // Правая линия
+    battleCtx.beginPath();
+    battleCtx.moveTo(centerX + 6, centerY);
+    battleCtx.lineTo(centerX + 19, centerY);
+    battleCtx.stroke();
+
+    // Центральная точка
+    battleCtx.beginPath();
+
+    battleCtx.arc(
+        centerX,
+        centerY,
+        2,
+        0,
+        Math.PI * 2
+    );
+
+    battleCtx.fill();
+
+    battleCtx.restore();
+}
+
 const minimapBaseCanvas = document.createElement("canvas");
 minimapBaseCanvas.width = MINIMAP_SIZE;
 minimapBaseCanvas.height = MINIMAP_SIZE;
@@ -10178,43 +11171,6 @@ function drawMinimap() {
         MINIMAP_SIZE
     );
     drawMinimapBase();
-
-
-    // ========================================
-    // САМА КАРТА
-    // ========================================
-
-    if (
-        currentBattleMap.image &&
-        currentBattleMap.image.complete
-    ) {
-
-        minimapCtx.drawImage(
-            currentBattleMap.image,
-
-            0,
-            0,
-            MINIMAP_SIZE,
-            MINIMAP_SIZE
-        );
-
-    }
-
-    if (
-        currentBattleMap.roadImage &&
-        currentBattleMap.roadImage.complete
-    ) {
-
-        minimapCtx.drawImage(
-            currentBattleMap.roadImage,
-            0,
-            0,
-            MINIMAP_SIZE,
-            MINIMAP_SIZE
-        );
-
-    }
-
 
     // ========================================
     // ДОМА
@@ -10487,11 +11443,11 @@ function drawMinimapCamera() {
         getBattleViewport();
 
     const viewWidth =
-        battleCanvas.width /
+        viewport.width /
         camera.zoom;
 
     const viewHeight =
-        battleCanvas.height /
+        viewport.height /
         camera.zoom;
 
 
@@ -11122,6 +12078,12 @@ const enemySmoke = [];
 
 const explosions = [];
 
+// Анимация взрыва ударного дрона
+const droneExplosionImage = new Image();
+
+droneExplosionImage.src =
+    "animations/explosion_spritesheet.png";
+
 const wreckSmokeTimers = [];
 
 let smokeTimer = 0;
@@ -11195,6 +12157,27 @@ function createExplosion(x, y) {
 
 
     explosions.push(explosion);
+
+}
+
+function createDroneBombExplosion(x, y) {
+
+    explosions.push({
+
+        type: "droneBomb",
+
+        x: x,
+        y: y,
+
+        time: 0,
+
+        duration: 1000,
+
+        size: 280,
+
+        sparks: []
+
+    });
 
 }
 
@@ -11297,6 +12280,63 @@ function drawExplosions() {
             explosion.x,
             explosion.y
         );
+
+        if (explosion.type === "droneBomb") {
+
+            if (
+                droneExplosionImage.complete &&
+                droneExplosionImage.naturalWidth > 0
+            ) {
+
+                const columns = 7;
+                const rows = 2;
+                const totalFrames = 14;
+
+                const frameWidth =
+                    droneExplosionImage.width / columns;
+
+                const frameHeight =
+                    droneExplosionImage.height / rows;
+
+                const progress =
+                    explosion.time / explosion.duration;
+
+                const frame = Math.min(
+                    totalFrames - 1,
+                    Math.floor(progress * totalFrames)
+                );
+
+                const column = frame % columns;
+                const row = Math.floor(frame / columns);
+
+                const sourceX = column * frameWidth;
+                const sourceY = row * frameHeight;
+
+                const drawWidth = explosion.size;
+
+                const drawHeight =
+                    drawWidth * frameHeight / frameWidth;
+
+                battleCtx.drawImage(
+                    droneExplosionImage,
+
+                    sourceX,
+                    sourceY,
+                    frameWidth,
+                    frameHeight,
+
+                    -drawWidth / 2,
+                    -drawHeight / 2,
+                    drawWidth,
+                    drawHeight
+                );
+
+            }
+
+            battleCtx.restore();
+
+            continue;
+        }
 
         if (explosion.type === "armorImpact") {
 
@@ -12228,6 +13268,45 @@ battleCanvas.addEventListener(
         )
             return;
 
+        if (
+            tacticalCommandMode &&
+            event.button === 0
+        ) {
+
+            event.preventDefault();
+
+            const world = battleScreenToWorld(
+                event.clientX,
+                event.clientY
+            );
+
+            // Если выбраны все союзники
+            if (commandAllAlliesPending) {
+
+                commandAllAlliesToArea(
+                    world.x,
+                    world.y,
+                    200
+                );
+
+                commandAllAlliesPending = false;
+
+            }
+
+            // Если выбран один союзник
+            else if (
+                selectedCommandAlly &&
+                !selectedCommandAlly.destroyed
+            ) {
+
+                selectedCommandAlly.commandMoveTarget = {
+                    x: world.x,
+                    y: world.y
+                };
+            }
+
+            return;
+        }
 
         if (
             allyPlacementMode &&
@@ -12650,14 +13729,27 @@ function battleLoop(time) {
             deltaTime
         );
 
-        if (playerSwitchMode) {
+        if (tacticalCommandMode || droneTabletOpen) {
+
+            updateTacticalCamera(deltaTime);
+
+            if (tacticalCommandMode) {
+                updateTacticalCommandUI();
+            }
+
+        } else if (playerSwitchMode) {
+
             updateSwitchCamera();
+
         } else {
+
             updateBattleCamera();
+
         }
 
         drawBattleMap();
 
+        drawDroneCrosshair();
 
         drawMinimap();
 
@@ -13086,7 +14178,7 @@ finishConstructionButton.addEventListener(
         battleVillageY =
             villageY;
 
-
+        generateMapNature();
         // ========================================
         // СБРАСЫВАЕМ ФАЗЫ
         // ========================================
@@ -13110,6 +14202,8 @@ finishConstructionButton.addEventListener(
 
         startNextBattleWave();
 
+        updateDroneBattleUI(true);
+
         resizeCanvas();
 
     }
@@ -13120,7 +14214,11 @@ battleCanvas.addEventListener(
     function (event) {
 
         // Работает только при строительстве
-        if (!villageBuildMode)
+        if (
+            !villageBuildMode &&
+            !tacticalCommandMode &&
+            !droneTabletOpen
+        )
             return;
 
         // Не даём странице прокручиваться
@@ -13363,6 +14461,180 @@ researchBack.addEventListener(
     }
 );
 
+equipmentButton.addEventListener(
+    "click",
+    function () {
+
+        currentScreen = "equipment";
+
+        hangarMenu.style.display = "none";
+
+        if (dropdownMenu) {
+            dropdownMenu.style.display = "none";
+        }
+
+        equipmentScreen.style.display = "block";
+
+        if (tankRibbon) {
+            tankRibbon.style.display = "none";
+        }
+
+        if (hangarBattleButton) {
+            hangarBattleButton.style.display = "none";
+        }
+
+        updateMoneyUI();
+        updateEquipmentUI();
+
+    }
+);
+
+equipmentBack.addEventListener(
+    "click",
+    function () {
+
+        equipmentScreen.style.display = "none";
+
+        hangarMenu.style.display = "block";
+
+        currentScreen = "hangar";
+
+        updateHangarUI();
+
+    }
+);
+
+// ========================================
+// СОХРАНЕНИЕ СНАРЯЖЕНИЯ
+// ========================================
+
+function saveDroneProgress() {
+
+    localStorage.setItem(
+        "ownedDrones",
+        JSON.stringify(ownedDrones)
+    );
+
+    localStorage.setItem(
+        "selectedDrone",
+        selectedDrone || ""
+    );
+
+}
+
+
+// ========================================
+// ОБНОВЛЕНИЕ КНОПОК ДРОНОВ
+// ========================================
+
+function updateEquipmentUI() {
+
+    const buttons =
+        document.querySelectorAll(".equipmentBuyButton");
+
+    buttons.forEach(button => {
+
+        const droneId = button.dataset.drone;
+
+        const isOwned =
+            ownedDrones[droneId] === true;
+
+        const isSelected =
+            selectedDrone === droneId;
+
+        if (!isOwned) {
+
+            button.textContent =
+                "КУПИТЬ — " + DRONE_PRICE;
+
+            button.disabled = false;
+
+        } else if (isSelected) {
+
+            button.textContent =
+                "ВЫБРАН";
+
+            button.disabled = true;
+
+        } else {
+
+            button.textContent =
+                "ВЫБРАТЬ";
+
+            button.disabled = false;
+
+        }
+
+        button.classList.toggle(
+            "drone-selected",
+            isSelected
+        );
+
+    });
+
+}
+
+
+// ========================================
+// ПОКУПКА И ВЫБОР ДРОНОВ
+// ========================================
+
+document.querySelectorAll(".equipmentBuyButton")
+    .forEach(button => {
+
+        button.addEventListener("click", function () {
+
+            const droneId = this.dataset.drone;
+
+            // Если дрон ещё не куплен
+            if (!ownedDrones[droneId]) {
+
+                if (playerMoney < DRONE_PRICE) {
+
+                    alert("Недостаточно монет!");
+
+                    return;
+
+                }
+
+                // Списываем деньги
+                playerMoney -= DRONE_PRICE;
+
+                // Сохраняем покупку
+                ownedDrones[droneId] = true;
+
+                // Автоматически выбираем первую покупку
+                if (!selectedDrone) {
+                    selectedDrone = droneId;
+                }
+
+                saveDroneProgress();
+
+                saveTankProgress();
+
+                updateMoneyUI();
+
+                updateEquipmentUI();
+
+                return;
+
+            }
+
+            // Если дрон уже куплен — выбираем его
+            selectedDrone = droneId;
+
+            saveDroneProgress();
+
+            updateEquipmentUI();
+
+        });
+
+    });
+
+
+// Обновляем карточки при загрузке
+updateEquipmentUI();
+
 nationDown.addEventListener(
     "click",
     function () {
@@ -13403,28 +14675,40 @@ buyTankButton.addEventListener(
 
 battleButton.addEventListener(
     "click",
-    function () {
+    async function () {
+
+        if (!selectedHangarTank) {
+            alert("Сначала выберите танк!");
+            return;
+        }
 
         // ========================================
-        // ВЫБИРАЕМ КАРТУ
+        // ВЫБИРАЕМ И ЗАГРУЖАЕМ ОДНУ СЛУЧАЙНУЮ КАРТУ
         // ========================================
 
-        const randomIndex =
-            Math.floor(
-                Math.random() *
-                battleMaps.length
-            );
+        const randomIndex = Math.floor(Math.random() * battleMaps.length);
 
-        currentBattleMap =
-            battleMaps[randomIndex];
+        currentBattleMap = battleMaps[randomIndex];
 
+        battleButton.disabled = true;
 
-        // ========================================
-        // СОЗДАЁМ ДЕРЕВЬЯ
-        // ========================================
+        try {
 
-        generateMapNature();
+            await loadBattleMap(currentBattleMap);
 
+        } catch (error) {
+
+            console.error(error);
+
+            alert("Не удалось загрузить карту. Проверь файлы карты в папке Krita1.");
+
+            battleButton.disabled = false;
+
+            return;
+
+        }
+
+        battleButton.disabled = false;
 
         // ========================================
         // УБИРАЕМ СТАРЫЕ ДОМА
@@ -13437,16 +14721,6 @@ battleButton.addEventListener(
         // ========================================
         // СОЗДАЁМ ИГРОКА
         // ========================================
-
-        if (!selectedHangarTank) {
-
-            alert(
-                "Сначала выберите танк!"
-            );
-
-            return;
-        }
-
 
         playerTank =
             createPlayerTank(
@@ -13533,8 +14807,258 @@ window.addEventListener("keydown", function (event) {
 
     keys[event.code] = true;
 
-    // Не даём Space прокручивать страницу
+    if (
+        event.code === "KeyZ" &&
+        currentScreen === "battle" &&
+        !villageBuildMode &&
+        !tacticalCommandMode &&
+        !event.repeat
+    ) {
+
+        // Нельзя открыть планшет без купленного дрона
+        if (
+            !droneTabletOpen &&
+            (!selectedDrone || ownedDrones[selectedDrone] !== true)
+        ) {
+            return;
+        }
+
+        droneTabletOpen = !droneTabletOpen;
+
+        // Сохраняем масштаб танка при открытии планшета
+        if (droneTabletOpen) {
+
+            droneTabletPreviousZoom = camera.zoom;
+
+        } else {
+
+            // Возвращаем прежний масштаб при закрытии
+            if (droneTabletPreviousZoom !== null) {
+
+                camera.zoom = droneTabletPreviousZoom;
+
+                droneTabletPreviousZoom = null;
+
+            }
+
+        }
+
+        droneTabletFrame.style.display =
+            droneTabletOpen ? "block" : "none";
+
+        document.getElementById("droneTabletFills").style.display =
+            droneTabletOpen ? "block" : "none";
+
+        battleScreen.classList.toggle(
+            "drone-tablet-open",
+            droneTabletOpen
+        );
+
+        if (droneTabletOpen) {
+            droneBattlePanel.style.display = "none";
+        } else {
+            updateDroneBattleUI(true);
+        }
+
+        event.preventDefault();
+        return;
+    }
+
     if (event.code === "Space") {
+
+        event.preventDefault();
+
+        // Проверяем, что открыт планшет
+        // и выбран именно ударный дрон
+        if (
+            currentScreen !== "battle" ||
+            !droneTabletOpen ||
+            selectedDrone !== "attack" ||
+            event.repeat ||
+            droneBombPending ||
+            droneUsesRemaining <= 0
+        ) {
+            return;
+        }
+
+        // Запоминаем точку прицеливания
+        const bombX = camera.x;
+        const bombY = camera.y;
+
+        droneBombPending = true;
+
+        // Расходуем одно применение
+        droneUsesRemaining--;
+
+        document.getElementById("droneBattleUses").textContent =
+            droneUsesRemaining;
+
+        console.log("БОМБА СБРОШЕНА!");
+
+        // Через секунду происходит взрыв
+        setTimeout(() => {
+
+            detonateAttackDroneBomb(
+                bombX,
+                bombY
+            );
+
+            droneBombPending = false;
+
+        }, DRONE_BOMB_DELAY);
+    }
+
+    // ОТКРЫТИЕ КОМАНДИРСКОЙ КАРТЫ
+    if (
+        event.code === "KeyX" &&
+        currentScreen === "battle" &&
+        !villageBuildMode &&
+        !droneTabletOpen &&
+        !event.repeat
+    ) {
+
+        tacticalCommandMode = !tacticalCommandMode;
+
+        if (!tacticalCommandMode) {
+            camera.zoom = playerCameraZoom;
+        }
+
+        // Показываем или скрываем всю командирскую станцию
+        const tacticalDisplay =
+            tacticalCommandMode ? "block" : "none";
+
+        tacticalCommandPanel.style.display =
+            tacticalDisplay;
+
+        tacticalFrameOverlay.style.display =
+            tacticalDisplay;
+
+        event.preventDefault();
+    }
+
+    // ПЕРЕКЛЮЧЕНИЕ СОЮЗНИКОВ
+    if (
+        event.code === "Tab" &&
+        tacticalCommandMode &&
+        !event.repeat
+    ) {
+
+        event.preventDefault();
+
+        const availableAllies = allyTanks.filter(
+            ally =>
+                ally &&
+                !ally.destroyed &&
+                ally.hp > 0
+        );
+
+        if (availableAllies.length > 0) {
+
+            const currentIndex =
+                availableAllies.indexOf(selectedCommandAlly);
+
+            selectedCommandAlly =
+                availableAllies[
+                (currentIndex + 1) % availableAllies.length
+                ];
+
+            camera.x = selectedCommandAlly.x;
+            camera.y = selectedCommandAlly.y;
+        }
+    }
+
+    // ========================================
+    // ОБЩИЕ КОМАНДЫ
+    // ========================================
+
+    if (
+        tacticalCommandMode &&
+        !event.repeat
+    ) {
+
+        // 1 — ОТСТУПЛЕНИЕ К ДЕРЕВНЕ
+        if (
+            event.code === "Digit1" ||
+            event.code === "Numpad1"
+        ) {
+
+            event.preventDefault();
+
+            const availableAllies = allyTanks.filter(ally =>
+                ally &&
+                !ally.destroyed &&
+                ally.hp > 0
+            );
+
+            // Сохраняем исходные позиции только при первом отступлении
+            if (!alliesRetreating) {
+
+                for (const ally of availableAllies) {
+
+                    ally.retreatOrigin = {
+                        x: ally.x,
+                        y: ally.y
+                    };
+                }
+            }
+
+            alliesRetreating = true;
+
+            commandAllAlliesToArea(
+                battleVillageX,
+                battleVillageY,
+                200
+            );
+        }
+
+        // 2 — ВОЗВРАЩЕНИЕ НА ПРЕЖНИЕ ПОЗИЦИИ
+        if (
+            event.code === "Digit2" ||
+            event.code === "Numpad2"
+        ) {
+
+            event.preventDefault();
+
+            for (const ally of allyTanks) {
+
+                if (
+                    !ally ||
+                    ally.destroyed ||
+                    ally.hp <= 0 ||
+                    !ally.retreatOrigin
+                ) {
+                    continue;
+                }
+
+                ally.commandMoveTarget = {
+                    x: ally.retreatOrigin.x,
+                    y: ally.retreatOrigin.y
+                };
+            }
+
+            alliesRetreating = false;
+        }
+
+        // 3 — ВЫБРАТЬ ВСЕХ СОЮЗНИКОВ
+        if (
+            event.code === "Digit3" ||
+            event.code === "Numpad3"
+        ) {
+
+            event.preventDefault();
+
+            commandAllAlliesPending = true;
+
+            selectedCommandAlly = null;
+
+        }
+    }
+
+    // НЕ ПРОКРУЧИВАЕМ СТРАНИЦУ СТРЕЛКАМИ
+    if (
+        tacticalCommandMode &&
+        event.code.startsWith("Arrow")
+    ) {
         event.preventDefault();
     }
 
@@ -14270,7 +15794,9 @@ function shootPlayerTank() {
         !playerTank ||
         playerTank.destroyed ||
         playerTank.hp <= 0 ||
-        playerSwitchMode
+        playerSwitchMode ||
+        tacticalCommandMode ||
+        droneTabletOpen
     ) {
         return;
     }
